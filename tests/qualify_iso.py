@@ -57,8 +57,9 @@ class VM:
             "#!/bin/sh\nset -eu\n"
             "systemd-run --unit=neuronix-qualification-control --collect "
             "/bin/sh -c 'export PATH=/run/current-system/sw/bin:/run/wrappers/bin; "
-            "exec bash </dev/virtio-ports/neuronix.test "
-            ">/dev/virtio-ports/neuronix.test 2>&1'\n"
+            "exec </dev/virtio-ports/neuronix.test "
+            ">/dev/virtio-ports/neuronix.test 2>&1; "
+            "echo NEURONIX_CONTROL_READY; exec bash'\n"
         )
         self.save()
 
@@ -192,6 +193,15 @@ class VM:
         if not live:
             time.sleep(1)
             self.type(PASSWORD + "\n")
+        # virtio-serial may discard host input until the guest opens the port.
+        # Wait for the guest's handshake before sending the first command.
+        self.control.settimeout(45)
+        ready = b""
+        while b"NEURONIX_CONTROL_READY" not in ready:
+            chunk = self.control.recv(4096)
+            if not chunk:
+                raise RuntimeError("Guest control channel disconnected before readiness")
+            ready += chunk
         self.run("id -u", timeout=45)
         # Close only the temporary terminal, leaving Conductor visible.
         self.type("exit\n")
@@ -266,7 +276,7 @@ def qualify(vm):
     vm.find("Conductor", timeout=240)
     vm.screenshot("iso-first-desktop")
     vm.bootstrap(live=True)
-    vm.run("test -d /sys/firmware/efi; ! pgrep -x calamares")
+    vm.run("test -d /sys/firmware/efi && ! pgrep -fi '(^|/)[.]?calamares(-wrapped)?( |$)'")
     vm.desktop("iso-live-session", live=True)
     vm.key("meta_l+i")
     vm.find("Next", timeout=90)
@@ -312,12 +322,12 @@ def qualify(vm):
     vm.run("! command -v neuronix-install && test -f /etc/nixos/modules/desktop/neuronix.nix")
     vm.desktop("installed-session")
     vm.key("meta_l+shift+l")
-    vm.run("sleep 1; pgrep -x swaylock")
+    vm.run(r"sleep 1; pgrep -f '(^|/)[.]?swaylock(-wrapped)?( |$)'")
     vm.screenshot("installed-lock")
     vm.type("wrong-password\n")
-    vm.run("sleep 3; pgrep -x swaylock")
+    vm.run(r"sleep 3; pgrep -f '(^|/)[.]?swaylock(-wrapped)?( |$)'")
     vm.type(PASSWORD + "\n")
-    vm.run("sleep 3; ! pgrep -x swaylock")
+    vm.run(r"sleep 3; ! pgrep -f '(^|/)[.]?swaylock(-wrapped)?( |$)'")
     vm.stage("password-lock-unlock")
     vm.run("neuronix status; neuronix doctor", timeout=180)
     _, baseline = vm.run("readlink /nix/var/nix/profiles/system")

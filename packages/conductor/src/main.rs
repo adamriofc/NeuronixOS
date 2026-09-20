@@ -180,6 +180,7 @@ fn run_interactive_surface(socket_arg: Option<PathBuf>) -> Result<(), String> {
     let mut in_prefix = false;
     let mut stdin_buf = [0u8; 1024];
     let mut pty_buf = [0u8; 4096];
+    let mut terminal_size = (cols, rows);
 
     loop {
         // Check if child exited
@@ -203,10 +204,20 @@ fn run_interactive_surface(socket_arg: Option<PathBuf>) -> Result<(), String> {
 
         let poll_res = unsafe { poll(fds.as_mut_ptr(), 2, 80) };
         if poll_res < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
             break;
         }
 
         let mut needs_render = false;
+        let new_size = get_terminal_size();
+        if new_size != terminal_size {
+            terminal_size = new_size;
+            layout.resize(new_size.0, new_size.1);
+            pty.resize(new_size.0 as u16, new_size.1.saturating_sub(1).max(1) as u16)?;
+            needs_render = true;
+        }
 
         // Process stdin input
         if fds[0].revents & POLLIN != 0 {

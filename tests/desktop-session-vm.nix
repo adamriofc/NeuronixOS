@@ -56,7 +56,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed(as_user("systemctl --user show-environment | grep XDG_CURRENT_DESKTOP=Neuronix:sway"))
         machine.fail("pgrep -x gnome-shell")
         machine.fail("pgrep -x plasmashell")
-        machine.fail("pgrep -x calamares")
+        machine.fail("pgrep -fi '(^|/)[.]?calamares(-wrapped)?( |$)'")
         machine.succeed(as_user("swaymsg exec neuronix-center"))
         machine.wait_until_succeeds(as_user(
             "swaymsg -t get_tree | jq -e '.. | objects | select(.name? == \"NEURONIX Center\")'"
@@ -90,10 +90,12 @@ pkgs.testers.runNixOSTest {
     graphical_ready(installed)
     installed.screenshot("installed-neuronix")
     installed.succeed(as_user("swaymsg exec 'swaylock -f -c 1a1b26'"))
-    installed.wait_until_succeeds("pgrep -x swaylock")
+    # Nix's GApps wrapper changes the Linux process name to .swaylock-wrapp.
+    locker = "pgrep -f '(^|/)[.]?swaylock(-wrapped)?( |$)'"
+    installed.wait_until_succeeds(locker, timeout=60)
     installed.screenshot("installed-locked")
     installed.send_chars("test-password\n")
-    installed.wait_until_fails("pgrep -x swaylock")
+    installed.wait_until_fails(locker, timeout=60)
     logout(installed)
     installed.shutdown()
   '';

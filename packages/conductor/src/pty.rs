@@ -14,6 +14,7 @@ use std::process::{Command, Stdio};
 
 const O_RDWR: i32 = 0o2;
 const O_NOCTTY: i32 = 0o400;
+const O_CLOEXEC: i32 = 0o2000000;
 const TIOCSWINSZ: u64 = 0x5414;
 const TIOCSCTTY: u64 = 0x540E;
 
@@ -48,7 +49,8 @@ pub struct PtySession {
 impl PtySession {
     pub fn open(cols: u16, rows: u16) -> Result<Self, String> {
         unsafe {
-            let master_fd = posix_openpt(O_RDWR | O_NOCTTY);
+            // The child must not keep the master alive after the surface exits.
+            let master_fd = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
             if master_fd < 0 {
                 return Err("Failed to open pseudoterminal master with posix_openpt".to_string());
             }

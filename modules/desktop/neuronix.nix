@@ -250,7 +250,7 @@ in
       [main]
       font=JetBrains Mono:size=11
       pad=12x12
-      [colors]
+      [colors-dark]
       background=1a1b26
       foreground=c0caf5
     '';
